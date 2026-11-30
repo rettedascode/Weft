@@ -200,6 +200,7 @@ pub fn register(r: &mut Registry) {
         .mined_by("axe", tool_tier::HAND)
         .drops(BED_ITEM.name(), 1)
         .set(&crate::items::FUEL, 300)
+        .tag("beds")
         .on_use(use_bed)
         .tab(&crate::tabs::FUNCTIONAL);
     r.entity_component(

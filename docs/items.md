@@ -87,7 +87,7 @@ r.item(&STICK)
 Some tags that *base* reads: (files mentioned here are located in `mods/base/src/`)
 
 - `pickaxes/ruby`, `axes/iron`: automatically gets a recipe (see `recipes.rs`)
-- `logs`, `torches`, `furnaces`: used in advancements (see `advancements.rs`)
+- `logs`, `torches`, `furnaces`, `beds`, `pistons`, `assemblers`: used in advancements (see `advancements.rs`)
 - `cooked_meat/beef`, `raw_meat/beef`: gets a furnace recipe
 - `raw_ores/copper`: smelts to `ingots/copper`
 - `tools/hoe`: can till soil (see `blocks.rs`)

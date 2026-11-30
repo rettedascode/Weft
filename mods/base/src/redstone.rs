@@ -475,6 +475,9 @@ pub fn register(r: &mut Registry) {
         .group("dispenser", Slots::chest(1).holder())
         .default_screen();
 
+    r.tag("pistons", &["piston", "sticky_piston"]);
+    r.tag("assemblers", &["assembler"]);
+
     const C: &RecipeKind = &base_api::recipes::CRAFTING;
     r.shaped(C, "redstone_block", 1, &["rrr", "rrr", "rrr"], &[('r', "redstone")]);
     r.shaped(C, "redstone", 9, &["b"], &[('b', "redstone_block")]);

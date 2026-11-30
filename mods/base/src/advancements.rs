@@ -29,6 +29,10 @@ enum Rule {
     Below(i32),
     /// Standing on the ground this high up.
     Above(i32),
+    /// Is in a biome with this tag.
+    Visit(&'static Tag),
+    /// Rides anything: a vehicle's helm, a mod's mount.
+    Ride,
 }
 
 struct Advancement {
@@ -41,7 +45,7 @@ struct Advancement {
 }
 
 /// `advancements.base.group.<name>` in the lang files.
-const GROUPS: [&str; 4] = ["start", "progress", "food_and_combat", "exploration"];
+const GROUPS: [&str; 5] = ["start", "progress", "food_and_combat", "exploration", "engineering"];
 
 static LOGS: Tag = Tag::named("logs");
 static CRAFTING_TABLES: Tag = Tag::named("crafting_tables");
@@ -58,10 +62,19 @@ static LIVESTOCK: Tag = Tag::named("livestock");
 static COOKED_MEAT: Tag = Tag::named("cooked_meat");
 static HOSTILE: Tag = Tag::named("hostile");
 static LAVA_BUCKETS: Tag = Tag::named("buckets/lava");
+static DIAMOND_PICKAXES: Tag = Tag::named("pickaxes/diamond");
+static MUSHROOMS: Tag = Tag::named("mushrooms");
+static BEDS: Tag = Tag::named("beds");
+static DRY: Tag = Tag::named("dry");
+static COLD: Tag = Tag::named("cold");
+static OCEAN: Tag = Tag::named("ocean");
+static REDSTONE: Tag = Tag::named("dusts/redstone");
+static PISTONS: Tag = Tag::named("pistons");
+static ASSEMBLERS: Tag = Tag::named("assemblers");
 
 /// In the order they usually come. The index is the bit in `Advancements::done`, so new ones go
 /// at the end (at most 64).
-static ALL: [Advancement; 19] = [
+static ALL: [Advancement; 29] = [
     Advancement { id: "timber", icon: Item::named("oak_log"), group: 0, rule: Rule::Break(&LOGS) },
     Advancement { id: "workbench", icon: Item::named("crafting_table"), group: 0, rule: Rule::Have(&CRAFTING_TABLES) },
     Advancement { id: "first_pickaxe", icon: Item::named("wood_pickaxe"), group: 0, rule: Rule::Have(&PICKAXES) },
@@ -81,6 +94,16 @@ static ALL: [Advancement; 19] = [
     Advancement { id: "hot_stuff", icon: Item::named("lava_bucket"), group: 1, rule: Rule::Have(&LAVA_BUCKETS) },
     Advancement { id: "deep", icon: Item::named("diamond_ore"), group: 3, rule: Rule::Below(0) },
     Advancement { id: "summit", icon: Item::named("snow"), group: 3, rule: Rule::Above(180) },
+    Advancement { id: "diamond_pickaxe", icon: Item::named("diamond_pickaxe"), group: 1, rule: Rule::Have(&DIAMOND_PICKAXES) },
+    Advancement { id: "forager", icon: Item::named("porcini"), group: 2, rule: Rule::Eat(&MUSHROOMS) },
+    Advancement { id: "home", icon: Item::named("bed"), group: 3, rule: Rule::Place(&BEDS) },
+    Advancement { id: "desert", icon: Item::named("cactus"), group: 3, rule: Rule::Visit(&DRY) },
+    Advancement { id: "cold", icon: Item::named("ice"), group: 3, rule: Rule::Visit(&COLD) },
+    Advancement { id: "ocean", icon: Item::named("water_bucket"), group: 3, rule: Rule::Visit(&OCEAN) },
+    Advancement { id: "redstone", icon: Item::named("redstone"), group: 4, rule: Rule::Have(&REDSTONE) },
+    Advancement { id: "piston", icon: Item::named("piston"), group: 4, rule: Rule::Place(&PISTONS) },
+    Advancement { id: "assembler", icon: Item::named("assembler"), group: 4, rule: Rule::Place(&ASSEMBLERS) },
+    Advancement { id: "ride", icon: Item::named("helm"), group: 4, rule: Rule::Ride },
 ];
 
 /// Server to the player who made it: the index into `ALL`.
@@ -150,7 +173,7 @@ pub fn register(r: &mut Registry) {
     client(r);
 }
 
-/// Inventory, armor and height, once a second per player.
+/// Inventory, armor, height, biome and what they ride, once a second per player.
 fn check_players(w: &World) {
     for id in w.players() {
         let Some(st) = w.entity(id) else { continue };
@@ -169,11 +192,15 @@ fn check_players(w: &World) {
                 .count() as u32
         });
         let y = st.pos.y;
+        let biome = w.biome(st.block_pos());
+        let rides = w.vehicle(id).is_some();
         grant_where(w, id, |rule| match *rule {
             Rule::Have(tag) => items.iter().any(|&i| tag.on_item(i)),
             Rule::Wear(n) => worn >= n,
             Rule::Below(min) => y < min as f64,
             Rule::Above(max) => y >= max as f64 && st.on_ground != 0,
+            Rule::Visit(tag) => tag.on_biome(biome),
+            Rule::Ride => rides,
             _ => false,
         });
     }

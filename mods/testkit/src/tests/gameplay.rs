@@ -372,15 +372,17 @@ pub async fn bucket(t: T) -> R {
     Ok(())
 }
 
+/// The local player's advancements, a bit each.
+fn made(t: &T) -> u64 {
+    t.c()
+        .view()
+        .component(&base_api::components::ADVANCEMENTS)
+        .map_or(0, |a| a.done)
+}
+
 /// An ingot in the inventory and a placed torch each make an advancement, the client gets them
 /// (a toast, the list on L), and `/advancements reset` takes them back.
 pub async fn advancements(t: T) -> R {
-    fn made(t: &T) -> u64 {
-        t.c()
-            .view()
-            .component(&base_api::components::ADVANCEMENTS)
-            .map_or(0, |a| a.done)
-    }
     t.flat().await?;
     t.check_eq(made(&t), 0, "a new player's advancements");
     t.op("put me 0 iron_ingot 1").await?;
@@ -400,7 +402,7 @@ pub async fn advancements(t: T) -> R {
     t.press("base:advancements");
     t.screen("base:advancements").await?;
     t.frames(3).await?;
-    t.laid_out(&["text:Advancements", "text:Getting Started", "text:Exploration", "text:2 of 19 made"]);
+    t.laid_out(&["text:Advancements", "text:Getting Started", "text:Exploration", "text:Engineering", "text:2 of 29 made"]);
     t.shot("list").await?;
     // The first tile of a group, right of its 90 pixel wide name, tells its details on hover.
     if let Some(Rect { x, y, w, h }) = t.c().ui_rect("text:Making Progress") {
@@ -434,6 +436,62 @@ pub async fn advancements(t: T) -> R {
     t.cmd("/advancements reset").await?;
     t.until("advancements reset", Duration::from_secs(5), |t| made(t) == 0)
         .await?;
+    Ok(())
+}
+
+/// Each way of making an advancement beyond the first ones: a better tool, redstone, food,
+/// placed blocks, riding, and a visit to each kind of biome.
+pub async fn advancement_rules(t: T) -> R {
+    use base_api::dimensions::OVERWORLD;
+    use weft_sdk::abi::entry_kind as ek;
+
+    // By its place in the base game's list, which never changes.
+    let wait = async |what: &str, bit: u32| -> R {
+        t.until(what, Duration::from_secs(10), |t| made(t) & (1 << bit) != 0)
+            .await
+    };
+    t.flat().await?;
+    t.op("put me 0 diamond_pickaxe 1").await?;
+    wait("a diamond pickaxe", 19).await?;
+    t.op("put me 0 redstone 1").await?;
+    wait("redstone", 25).await?;
+    t.cmd("/feed 10").await?;
+    t.op("put me 0 porcini 1").await?;
+    t.c().select_slot(0);
+    t.secs(0.3).await?;
+    t.hold("core:use", 2.0);
+    wait("a mushroom eaten", 20).await?;
+    let f = t.feet();
+    for (block, bit, side) in [("bed", 21, [2, -1, 0]), ("piston", 26, [-2, -1, 0]), ("assembler", 27, [0, -1, 2])] {
+        t.op(&format!("put me 0 {block} 1")).await?;
+        t.look_at(add(f, side));
+        t.secs(0.3).await?;
+        t.press("core:use");
+        wait(block, bit).await?;
+    }
+    let steed = t
+        .op(&format!("spawn testmod:steed {}", at(add(f, [0, 0, -2]))))
+        .await?;
+    t.check_eq(t.op(&format!("mount {steed}")).await?, "1".into(), "got on the steed");
+    wait("riding", 28).await?;
+    t.op(&format!("remove {steed}")).await?;
+
+    t.check_eq(made(&t) & (0b111 << 22), 0, "no biome visited in the flatlands");
+    t.cmd("/dim base:overworld").await?;
+    let overworld = Dimension::lookup("base:overworld").ok_or("no overworld")?;
+    t.until("overworld", Duration::from_secs(20), |t| t.state().dim == overworld)
+        .await?;
+    for (biome, bit) in [("base:desert", 22), ("base:taiga", 23), ("base:ocean", 24)] {
+        let (x, z, height) = (0..128 * 128)
+            .map(|i| ((i % 128 - 64) * 128, (i / 128 - 64) * 128))
+            .map(|(x, z)| (x, z, OVERWORLD.column(1, x, z)))
+            .find(|(_, _, c)| name_of(ek::BIOME, c.biome) == biome)
+            .map(|(x, z, c)| (x, z, c.height))
+            .ok_or(format!("no {biome}"))?;
+        t.cmd(&format!("/tp {x} {} {z}", height.max(63) + 2))
+            .await?;
+        wait(biome, bit).await?;
+    }
     Ok(())
 }
 
